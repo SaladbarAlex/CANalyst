@@ -12,7 +12,7 @@ mkdir -p output/paper
 latexmk -cd -pdf -outdir=../output/paper -jobname=CANalyst_Final_Report paper/final.tex
 ```
 
-The build uses the installed ACM class and bibliography style without local edits. It follows the course metadata used in the midterm. The course archive `cpsc8580template.zip` was unavailable, so comparison with that archive remains pending.
+The build uses the course template from `cpsc8580template.zip` without edits: `acmart.cls` (v2.08), `ACM-Reference-Format.bst` and the `acm*.bbx/cbx/dbx` files sit next to `final.tex`, so LaTeX loads them before any installed copy. The preamble's rights and conference commands are copied from the template's `sample-sigconf.tex`, which is kept in `cpsc8580template/` with the class sources.
 
 ## Reproduce the scores
 

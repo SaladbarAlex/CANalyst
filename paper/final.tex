@@ -1,15 +1,17 @@
-\documentclass[sigconf,pbalance=true]{acmart}
+\documentclass[sigconf]{acmart}
 
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.18}
 
-\setcopyright{none}
-\settopmatter{printacmref=false}
+%% Rights management and conference metadata exactly as in the course
+%% template (cpsc8580template/sample-sigconf.tex).
+\setcopyright{acmlicensed}
 \copyrightyear{2026}
 \acmYear{2026}
-\acmDOI{}
-\acmConference[CPSC 8580]{CPSC 8580 Final Project Report}{December 2026}{Clemson, SC}
-\acmISBN{}
+\acmDOI{XXXXXXX.XXXXXXX}
+\acmConference[CPSC8580 '26]{Annual CPSC 8580 Security Symposium}{November 24--December 03,
+  2026}{Clemson, SC}
+\acmISBN{978-1-4503-XXXX-X/18/06}
 
 \begin{document}
 
@@ -307,11 +309,13 @@ The experiment archive preserves input hashes, frozen alert packets, run setting
 
 The experiment archive under \path{backend/out/} contains the November detector tables, frozen inputs, saved replies, blinded sheets, and original ratings. The build notes in \path{paper/README.md} link to the relevant artifacts. Scoring the saved runs requires no hosted inference.
 
-\section{Conclusion and Future Work}
-
-CANalyst detects abnormal windows, records the evidence behind alerts, and makes generated claims inspectable. Reducing the active rule components lowered ROAD false positives with almost unchanged recall, while most masquerades remained undetected. An updated rule explainer matched or exceeded hosted models on many development comparisons. The prompt ablation improved spoofing classification on later Car-Hacking slices, and the results on CTT and TUE show that those gains did not carry across every corpus. The blinded review found unsupported claims even when the citations resolved to packet items.
+\section{Future Work}
 
 Future work should evaluate detector and explainer together on independently collected sessions. It should report how often an attack yields both a detected alert and a correct label. Better temporal or cross-ID features could help detect changes that preserve the normal message rate. Replay classification requires packet evidence that can distinguish prior matching sequences from plausible repetition. A follow-up review should use an adjudicator outside the author team, sample additional cases across vehicles, and measure whether evidence links improve analyst decisions. These are separate tests of coverage, attribution, and usefulness.
+
+\section{Conclusion}
+
+CANalyst detects abnormal windows, records the evidence behind alerts, and makes generated claims inspectable. Reducing the active rule components lowered ROAD false positives with almost unchanged recall, while most masquerades remained undetected. An updated rule explainer matched or exceeded hosted models on many development comparisons. The prompt ablation improved spoofing classification on later Car-Hacking slices, and the results on CTT and TUE show that those gains did not carry across every corpus. The blinded review found unsupported claims even when the citations resolved to packet items.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
