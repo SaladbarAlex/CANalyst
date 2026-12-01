@@ -121,11 +121,38 @@ Nearby flagged windows merge into an alert. The merged alert keeps its interval 
 
 \subsection{Evidence and explanation}
 
-A packet contains alert boundaries and summary measurements, including frame counts and aggregate rates relative to the reference. It describes salient IDs through counts, rates, timing, and payload statistics. Numbered items such as E0 and E1 give each observation a stable reference. Selected frame samples supply context. Whole-alert and peak-window statistics are labeled separately. Packets omit ground-truth labels, capture names, and dataset identifiers.
+A packet contains alert boundaries and summary measurements (Figure~\ref{fig:example}), including frame counts and aggregate rates relative to the reference. It describes salient IDs through counts, rates, timing, and payload statistics. Numbered items such as E0 and E1 give each observation a stable reference. Selected frame samples supply context. Whole-alert and peak-window statistics are labeled separately. Packets omit ground-truth labels, capture names, and dataset identifiers.
 
 The local control applies fixed label rules to the packet. Its revised version uses more evidence for DoS and can label some weak alerts benign. The hosted alternatives receive the same packet and return a predicted label and structured claims linked to evidence IDs. Citation validation verifies that referenced IDs exist. It does not test the meaning of a claim. Strict benchmark replies record errors explicitly so a failed call cannot silently inherit the local control's label.
 
+\begin{figure}[t]
+  \small
+  \begin{tabular}{@{}p{0.97\columnwidth}@{}}
+  \toprule
+  \textbf{Evidence packet (excerpt), Car-Hacking DoS alert}\\
+  \midrule
+  \textbf{E1} Over the whole alert the bus carried 643 msg/s on average versus a 1953 msg/s baseline (0.33x); its busiest 0.5\,s window reached 1530 msg/s (0.78x).\\
+  \textbf{E2} Frames from IDs absent from the baseline make up 907 of the 2411 frames in the alert (38\%). Of 26 baseline IDs expected at a countable rate, 26 ran below 70\% of their baseline rate.\\
+  \textbf{E3} 0x000 is not in the baseline ID set and sent 907 frame(s) over the whole alert (241.87 msg/s) with payload entropy 0.000 bits.\\
+  \midrule
+  \textbf{Reply (Gemma-4-31B, prompt v2):} \texttt{attack\_type: dos}\\
+  ``The average bus load during the alert was 643 msg/s, which is only 0.33x the baseline of 1953 msg/s.'' [E1]\\
+  ``ID 0x000, which is not in the baseline, sent 907 frames (38\% of total alert traffic) at a rate of 241.87 msg/s.'' [E2, E3]\\
+  ``All 26 baseline IDs expected at a countable rate ran below 70\% of their baseline rate.'' [E2]\\
+  \bottomrule
+  \end{tabular}
+  \caption{A saved packet excerpt and reply from the later-slice Car-Hacking set (alert A0000). Each claim cites packet items; the validator checks that every cited ID exists.}
+  \Description{Three numbered evidence items describing bus load, unseen-ID traffic and the ID 0x000, followed by a model reply that labels the alert DoS and makes three claims, each citing one or two evidence items.}
+  \label{fig:example}
+\end{figure}
+
 The React dashboard presents capture timelines, detected alerts, and their supporting data. It links claim citations to packet items and displays saved benchmark runs. The system operates on recorded traffic. Its explanation step does not affect detector thresholds or trigger a vehicle action.
+
+\subsection{Benchmark harness}
+
+Explainer comparisons run against frozen alert sets. A freeze step runs the detector once, stores each alert's ground truth apart from its packet, and writes packets in two evidence scopes (one window and the whole alert) together with input hashes. Explainers read only the packets, so every arm sees identical inputs. Each reply is saved with its latency, token use, and any error. A failed or missing reply counts as wrong rather than being dropped, so an arm cannot gain by not answering difficult alerts. The scorer reports attack-label accuracy with Wilson intervals~\cite{wilson1927probable}, accuracy by attack type, false alarms labeled benign, citation validity, and exact McNemar tests on paired alerts~\cite{mcnemar1947note}.
+
+The dashboard's evaluation view reads these saved results. It shows a leaderboard with intervals, accuracy by attack type, a matrix of pairwise accuracy differences and $p$-values, and the alerts on which two arms disagree, with both replies beside the evidence. Additional models enter as prediction files. A user downloads the label-free packets, runs a model offline, and uploads one prediction per alert. The server checks alert IDs and the label vocabulary, drops citations to nonexistent items, counts omitted alerts as wrong, and scores the upload with the same code as the built-in arms. It never executes submitted code. Resubmitting one saved arm's labels reproduced its score exactly.
 
 \section{Evaluation}
 
@@ -137,7 +164,7 @@ The November detector benchmark assigns captures or slices to reference, tuning,
 
 Car-Hacking supplies frame labels. ROAD labels derive from the published intervals and target IDs, with whole-interval labels for fuzzing. Negative windows include both ambient data and non-attack periods in attack recordings. The reported FPR reflects both sources of negatives. We also inspect ambient-only FPR to see how the detector behaves on drives with no known attack.
 
-We compare fixed profiles at threshold 0.55 and include simple ID and interval baselines, ID entropy, IsolationForest~\cite{liu2008isolation}, and a one-class support vector machine. The unsupervised models fit normal reference data. Tuned thresholds target a 1\% false-positive rate on attack-free tuning windows. We pool confusion counts across evaluation captures. Recall is the fraction of positive windows flagged, precision is the fraction of flags that are positive, and FPR is the fraction of negative windows flagged. Because adjacent windows overlap, the benchmark constructs descriptive 95\% intervals through a block bootstrap of 20-window blocks.
+We compare fixed profiles at threshold 0.55 and include simple ID and interval baselines, ID entropy, IsolationForest~\cite{liu2008isolation}, and a one-class support vector machine~\cite{scholkopf2001estimating}. The unsupervised models fit normal reference data. Tuned thresholds target a 1\% false-positive rate on attack-free tuning windows. We pool confusion counts across evaluation captures. Recall is the fraction of positive windows flagged, precision is the fraction of flags that are positive, and FPR is the fraction of negative windows flagged. Because adjacent windows overlap, the benchmark constructs descriptive 95\% intervals through a block bootstrap of 20-window blocks.
 
 \begin{table}[t]
   \caption{November window detection at threshold 0.55. ROAD has 1,954 positive and 9,598 negative windows. Car-Hacking has 8,616 positive and 13,458 negative windows.}
@@ -158,11 +185,35 @@ We compare fixed profiles at threshold 0.55 and include simple ID and interval b
   \end{tabular}
 \end{table}
 
+\begin{table}[t]
+  \caption{All detectors on the November evaluation windows: ROAD with the pooled seven-capture reference and Car-Hacking with its single reference. ``Tuned'' targets a 1\% FPR on attack-free tuning windows; the other rule rows use the fixed 0.55 threshold.}
+  \label{tab:baselines}
+  \small
+  \centering
+  \begin{tabular}{@{}lrrrr@{}}
+  \toprule
+   & \multicolumn{2}{c}{ROAD (pooled)} & \multicolumn{2}{c}{Car-Hacking} \\
+  \cmidrule(lr){2-3}\cmidrule(l){4-5}
+  Detector & F1 & FPR & F1 & FPR \\
+  \midrule
+  Rule v1 & 0.568 & 4.72\% & 0.990 & 0.01\% \\
+  Rule v2 & 0.645 & 0.52\% & 0.987 & 0.00\% \\
+  Rule v1, tuned & 0.015 & 0.18\% & 0.992 & 0.01\% \\
+  ID whitelist & 0.012 & 0.00\% & 0.740 & 0.00\% \\
+  Message interval & 0.635 & 1.39\% & 0.580 & 0.20\% \\
+  Whitelist + interval & 0.640 & 1.39\% & 0.996 & 0.20\% \\
+  ID entropy & 0.000 & 0.75\% & 0.981 & 0.07\% \\
+  IsolationForest & 0.007 & 0.49\% & 0.941 & 0.31\% \\
+  One-class SVM & 0.611 & 1.99\% & 0.990 & 0.77\% \\
+  \bottomrule
+  \end{tabular}
+\end{table}
+
 \subsection{Detection results}
 
 Table~\ref{tab:detector} shows that the reduced profile changes the false-alarm burden on ROAD. With one reference, v2 raises 50 false positives where v1 raises 1,461. The block-bootstrap FPR intervals are $[0.002,0.009]$ for v2 and $[0.126,0.177]$ for v1. Both profiles flag 895 of 971 fabrication and 12 of 12 fuzzing windows. Masquerade recall falls from 4 of 971 windows to 3 of 971. The single-reference v2 precision of 94.8\% therefore coexists with only 46.6\% overall attack recall.
 
-Pooling seven ROAD reference captures cuts v1 false positives from 1,461 to 453. It also helps both profiles detect 44 more fabrication windows. The v2 false-positive count remains 50. The best pooled F1 among the fixed profiles is 0.645 for v2. The pooled whitelist-plus-interval baseline reaches 0.640 with 0.503 recall and 0.014 FPR. These are different operating points. Its extra detections come with more benign flags. Both approaches detect only a small fraction of masquerades. Raising the single-reference v1 threshold through normal tuning removes all flags on this evaluation partition, including all attack flags.
+Pooling seven ROAD reference captures cuts v1 false positives from 1,461 to 453. It also helps both profiles detect 44 more fabrication windows. The v2 false-positive count remains 50. The best pooled F1 among the fixed profiles is 0.645 for v2. The pooled whitelist-plus-interval baseline reaches 0.640 with 0.503 recall and 0.014 FPR. These are different operating points. Its extra detections come with more benign flags. Both approaches detect only a small fraction of masquerades. Table~\ref{tab:baselines} lists every detector. The one-class SVM reaches 0.611 F1. No detector flags more than 11 of the 971 pooled ROAD masquerade windows, and the ID whitelist, ID entropy, and IsolationForest flag almost no ROAD attack windows. Raising the single-reference v1 threshold through normal tuning removes all flags on this evaluation partition, including all attack flags.
 
 Car-Hacking presents a different trade-off. The reduced profile removes one false positive and misses 56 additional gear-spoofing windows. The whitelist-plus-interval baseline reaches 0.996 F1 with a small increase in FPR. These data do not establish a single detector setting for both datasets. The deployed demo retains v1 while v2 remains an evaluated profile.
 
@@ -269,6 +320,37 @@ All models and both controls label only the two DoS alerts correctly on TUE. Non
 The identical accuracy scores conceal different errors. Both controls classify 27 of the 40 fuzzing-family alerts as masquerade and 12 as unknown. Gemma calls all 40 benign under both prompts, and the other hosted models also call most of them benign. Neither interpretation matches the label assigned to these edited traces. Sparse ID and diagnostic changes can look weak in a packet dominated by routine traffic. This may explain why the models prefer benign. We did not isolate which measurements or rules caused those decisions.
 
 All eight runs label both replay alerts as spoofing. The evidence includes shifts in observed rates, but it does not establish when identical traffic occurred before the alert. The attack labels in this case come from the paired source logs, not from an independently observed match inside a packet. This is one reason to evaluate what the packet makes identifiable, in addition to scoring the predicted class.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar, bar width=6pt,
+      width=\columnwidth, height=4.8cm,
+      ymin=0, ymax=112, ytick={0,25,50,75,100},
+      ylabel={Correct attack labels (\%)},
+      symbolic x coords={HCRL,CTT,TUE},
+      xtick=data, xticklabels={Car-Hacking (70),CTT (42),TUE (44)},
+      enlarge x limits=0.22,
+      tick label style={font=\footnotesize},
+      label style={font=\footnotesize},
+      ymajorgrids, grid style={gray!25},
+      legend style={at={(0.5,1.03)},anchor=south,legend columns=4,font=\footnotesize,draw=none},
+      legend image code/.code={\draw[#1] (0cm,-0.07cm) rectangle (0.18cm,0.07cm);}
+    ]
+      \addplot+[draw=black, fill=gray!25] coordinates {(HCRL,100) (CTT,69.05) (TUE,4.55)};
+      \addplot+[draw=black, fill=gray!65] coordinates {(HCRL,98.57) (CTT,54.76) (TUE,4.55)};
+      \addplot+[draw=black, fill=white] coordinates {(HCRL,84.29) (CTT,73.81) (TUE,4.55)};
+      \addplot+[draw=black, fill=blue!45!black] coordinates {(HCRL,52.86) (CTT,80.95) (TUE,4.55)};
+      \legend{Control v2,Gemma,GLM,Qwen}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Attack-label accuracy under prompt v2 on the later Car-Hacking slices and on the two external corpora. The number of attack alerts appears below each group.}
+  \Description{On Car-Hacking, control v2 scores 70 of 70, Gemma 69, GLM 59, and Qwen 37. On CTT the scores are 29, 23, 31, and 34 of 42. On TUE every arm scores 2 of 44.}
+  \label{fig:cross}
+\end{figure}
+
+Figure~\ref{fig:cross} places the three corpora side by side under prompt v2. Gemma, the strongest hosted arm on the later Car-Hacking slices with 69 of 70, is the weakest arm on CTT with 23 of 42. Qwen moves the opposite way, from 37 of 70 to 34 of 42. A ranking measured on one corpus did not predict the ranking on another, so a benchmark that compares explainers needs more than one vehicle source.
 
 TUE includes a small set of cases derived from two drives. Its failure modes differ from those of CTT, where some hosted models improve on the control for DoS. Neither experiment estimates the overall probability of detecting and naming an attack in external traffic. A complete evaluation needs a target that also counts labeled attack episodes the detector missed.
 
