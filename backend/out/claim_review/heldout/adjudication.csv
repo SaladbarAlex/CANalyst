@@ -1,9 +1,9 @@
 claim_id,rater_A,rater_B,final_label,adjudicator,date,reason
-C001,S,C,,,,
-C005,S,U,,,,
-C007,S,U,,,,
-C013,S,U,,,,
-C024,C,U,,,,
-C031,S,U,,,,
-C032,S,U,,,,
-C035,S,C,,,,
+C001,S,C,C,Alex Salazar,2026-11-30,"E1 gives the whole-alert average as 0.39x baseline; only the busiest 0.5 s window reached 1.09x. The unqualified claim that bus load rose conflicts with the cited average."
+C005,S,U,S,Alex Salazar,2026-11-30,"Numbers match E1. Lower total load read as a reasonable inference of displaced traffic; rater A's label kept."
+C007,S,U,S,Alex Salazar,2026-11-30,"IDs and the 3.875 to 5.172 bit range match E3-E8. 'High' read as paraphrase; rater A's label kept."
+C013,S,U,S,Alex Salazar,2026-11-30,"Per-ID counts match E3-E8. 'Spread thinly' read as a description of the itemized IDs; rater A's label kept."
+C024,C,U,C,Alex Salazar,2026-11-30,"E4 shows 0x0F4 at 1.202x with a 31.23 sigma gap shift, which conflicts with 'close to baseline'; rater A's label kept."
+C031,S,U,S,Alex Salazar,2026-11-30,"Numbers match E2. The conclusion read as a reasonable inference from zero unseen-ID frames and no displaced IDs; rater A's label kept."
+C032,S,U,S,Alex Salazar,2026-11-30,"Numbers match E1. 'Not flooded' follows from 0.28x average load; rater A's label kept."
+C035,S,C,C,Alex Salazar,2026-11-30,"E1 gives the whole-alert average as 0.37x baseline; only the busiest 0.5 s window reached 1.05x. The unqualified claim that bus load rose conflicts with the cited average."

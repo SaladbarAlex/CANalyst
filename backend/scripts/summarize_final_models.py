@@ -416,8 +416,10 @@ def human_review():
     recomputed = {"set": "heldout", "claims": len(ids), "agreed": len(ids) - len(disagreements),
                   "kappa": agreement, "per_run": per_run_results, "disagreements": disagreements}
     require(recomputed == load(saved_path), "Saved human review scores differ from the original ratings")
+    adjudication = read_adjudication(root / "adjudication.csv", disagreements, key, a, b)
     return {
-        "status": "rated_adjudication_pending" if disagreements else "rated",
+        "status": ("rated" if not disagreements else
+                   "rated_and_adjudicated" if adjudication["unresolved"] == 0 else "rated_adjudication_pending"),
         "sheets": sheets,
         "review_protocol": {"set": key["set"], "seed": key["seed"], "claims_per_run": key["per_run"],
                             "unique_alerts": len({record["alert"] for record in key["claims"].values()}),
@@ -428,9 +430,55 @@ def human_review():
         "sources": {"sheet": source(sheet_path), "key": source(key_path), "rubric": source(root / "rubric.md"),
                     "saved_scores": source(saved_path)},
         "results": recomputed,
-        "adjudication": {"unresolved": len(disagreements), "adjudicated_support_rates": None,
-                         "decisions": {d["claim_id"]: "UNRESOLVED" for d in disagreements}},
+        "adjudication": adjudication,
     }
+
+
+def read_adjudication(path, disagreements, key, a, b):
+    """Final labels for the disagreements, from adjudication.csv. The original
+    ratings and agreement statistics are never changed; adjudicated counts cover
+    all 40 claims, using the agreed label where the raters agreed."""
+    pending = {"unresolved": len(disagreements), "adjudicated_support_rates": None,
+               "decisions": {d["claim_id"]: "UNRESOLVED" for d in disagreements}}
+    if not disagreements or not path.exists():
+        return pending
+    with path.open(newline="", encoding="utf-8-sig") as sheet:
+        rows = list(csv.DictReader(sheet))
+    by_id = {row["claim_id"]: row for row in rows}
+    expected = {d["claim_id"] for d in disagreements}
+    require(len(rows) == len(by_id) and by_id.keys() == expected,
+            f"{path} must list exactly the {len(expected)} disagreements")
+    decisions = {}
+    for claim_id, row in sorted(by_id.items()):
+        require(row["rater_A"] == a[claim_id]["label"] and row["rater_B"] == b[claim_id]["label"],
+                f"{path}: original labels for {claim_id} do not match the rater files")
+        label = row["final_label"].strip()
+        if not label:
+            decisions[claim_id] = "UNRESOLVED"
+            continue
+        require(label in LABELS, f"{path}: invalid final label for {claim_id}")
+        require(all(row[k].strip() for k in ("adjudicator", "date", "reason")),
+                f"{path}: {claim_id} needs an adjudicator, date and reason")
+        decisions[claim_id] = {"final_label": label, "adjudicator": row["adjudicator"].strip(),
+                               "date": row["date"].strip(), "reason": row["reason"].strip()}
+    unresolved = sum(1 for d in decisions.values() if d == "UNRESOLVED")
+    if unresolved:
+        return {"unresolved": unresolved, "adjudicated_support_rates": None, "decisions": decisions,
+                "source": source(path)}
+    final = {i: (a[i]["label"] if a[i]["label"] == b[i]["label"] else decisions[i]["final_label"])
+             for i in a}
+    rates = {}
+    for run in key["runs"]:
+        labels = Counter(final[i] for i in final if key["claims"][i]["run"] == run)
+        n = sum(labels.values())
+        rates[run] = {desc: {"k": labels[code], "n": n, "ci": list(stats.wilson_interval(labels[code], n))}
+                      for code, desc in LABELS.items()}
+    overall = Counter(final.values())
+    rates["all"] = {desc: {"k": overall[code], "n": len(final),
+                           "ci": list(stats.wilson_interval(overall[code], len(final)))}
+                    for code, desc in LABELS.items()}
+    return {"unresolved": 0, "adjudicated_support_rates": rates, "decisions": decisions,
+            "source": source(path)}
 
 
 def verify_review_sample(key, sheet):
@@ -613,7 +661,10 @@ def markdown_report(report):
         "",
         f"Each reviewer labeled {results['claims']} claims. The reviewers agreed on {results['agreed']}/{results['claims']} "
         f"({results['kappa']['observed']:.0%}), with Cohen's kappa {results['kappa']['kappa']:.6f}.",
-        f"Human adjudication is pending for {review['adjudication']['unresolved']} claims.",
+        (f"Human adjudication is pending for {review['adjudication']['unresolved']} claims."
+         if review["adjudication"]["unresolved"] else
+         f"An author adjudicated the {len(review['adjudication']['decisions'])} disagreements "
+         "(see adjudication.csv); adjudicated counts follow the agreed-claim table."),
         "The sample covers 27 alerts and four arms, with 10 cited claims per arm.",
         "Each arm includes three DoS, three fuzzing, two spoofing, and two ROAD false-alarm claims.",
         "The denominator below includes only claims on which both raters agreed.",
@@ -625,6 +676,14 @@ def markdown_report(report):
     for run, counts in results["per_run"].items():
         labels = [str(counts[label]["k"]) for label in LABELS.values()]
         lines.append(f"| `{run}` | " + " | ".join(labels) + f" | {counts['supported']['n']} |")
+    adjudicated = review["adjudication"]["adjudicated_support_rates"]
+    if adjudicated:
+        lines += ["", "After adjudication, all 40 claims:", "",
+                  "| Arm | Supported | Unsupported | Contradicted | Claims |",
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        for run, counts in adjudicated.items():
+            labels = [str(counts[label]["k"]) for label in LABELS.values()]
+            lines.append(f"| `{run}` | " + " | ".join(labels) + f" | {counts['supported']['n']} |")
     revisions = report["source_revisions"]
     lines += [
         "",

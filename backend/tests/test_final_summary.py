@@ -30,16 +30,41 @@ def test_midterm_replication_adds_hcrl_and_still_tracks_the_missing_false_alarm(
     assert (paired["hcrl"]["b_correct"], paired["hcrl"]["a_correct"]) == (61, 68)
 
 
-def test_human_review_keeps_disagreements_unresolved():
+def test_human_review_keeps_original_agreement_and_adds_adjudication():
     review = human_review()
 
-    assert review["status"] == "rated_adjudication_pending"
+    assert review["status"] == "rated_and_adjudicated"
     assert [sheet["labeled"] for sheet in review["sheets"].values()] == [40, 40]
     assert review["results"]["agreed"] == 32
     assert review["results"]["kappa"]["kappa"] == pytest.approx(0.520958)
-    assert review["adjudication"]["unresolved"] == len(review["adjudication"]["decisions"]) == 8
-    assert set(review["adjudication"]["decisions"].values()) == {"UNRESOLVED"}
-    assert review["adjudication"]["adjudicated_support_rates"] is None
+    adjudication = review["adjudication"]
+    assert adjudication["unresolved"] == 0 and len(adjudication["decisions"]) == 8
+    final = adjudication["adjudicated_support_rates"]
+    assert {k: v["k"] for k, v in final["all"].items()} == {"supported": 31, "unsupported": 6,
+                                                            "contradicted": 3}
+    assert all(final[run]["supported"]["n"] == 10 for run in final if run != "all")
+
+
+def test_incomplete_adjudication_stays_pending(tmp_path, monkeypatch):
+    from scripts import summarize_final_models as sfm
+    from scripts.summarize_final_models import read_adjudication
+    monkeypatch.setattr(sfm, "BACKEND", tmp_path)
+    a = {"C001": {"label": "S"}}
+    b = {"C001": {"label": "C"}}
+    path = tmp_path / "adjudication.csv"
+    path.write_text("claim_id,rater_A,rater_B,final_label,adjudicator,date,reason\nC001,S,C,,,,\n")
+    result = read_adjudication(path, [{"claim_id": "C001"}], {"runs": [], "claims": {}}, a, b)
+    assert result["unresolved"] == 1 and result["adjudicated_support_rates"] is None
+
+
+def test_adjudication_requires_a_reason(tmp_path):
+    from scripts.summarize_final_models import read_adjudication
+    a = {"C001": {"label": "S"}}
+    b = {"C001": {"label": "C"}}
+    path = tmp_path / "adjudication.csv"
+    path.write_text("claim_id,rater_A,rater_B,final_label,adjudicator,date,reason\nC001,S,C,C,Alex,2026-11-30,\n")
+    with pytest.raises(ValueError, match="reason"):
+        read_adjudication(path, [{"claim_id": "C001"}], {"runs": [], "claims": {}}, a, b)
 
 
 def test_review_validation_rejects_duplicate_claim_ids(tmp_path):

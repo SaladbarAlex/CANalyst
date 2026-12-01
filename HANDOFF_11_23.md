@@ -75,7 +75,7 @@ After humans finish `adjudication.csv`:
 
 Do not edit `rater_A.csv`, `rater_B.csv`, or `originals/`.
 Do not regenerate the frozen review sample.
-Rater B was an independent volunteer, not Alexander. Keep the submitted provenance accurate.
+Rater B was an independent volunteer, not Alexander. Alexander adjudicated the eight disagreements (adjudication.csv). Keep the submitted provenance accurate.
 
 ### Course requirements
 
