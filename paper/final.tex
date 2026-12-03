@@ -1,6 +1,7 @@
 \documentclass[sigconf]{acmart}
 
 \usepackage{pgfplots}
+\usepackage{array}
 \pgfplotsset{compat=1.18}
 
 %% Rights management and conference metadata exactly as in the course
@@ -81,6 +82,30 @@ A \emph{window} is a short interval scored by the detector. A positive window co
 
 \textbf{CAN intrusion detection.}
 Clock-based IDS (CIDS) uses timing measurements to infer transmitter fingerprints and identify shifts in expected ECU behavior~\cite{cho2016cids}. We use simpler timing summaries to flag windows and preserve observations for review. We do not estimate ECU fingerprints. Song et al.\ use a convolutional neural network to learn sequential CAN patterns~\cite{song2020carhacking}. CAN-BERT learns ID sequences through a masked prediction objective and uses the model for anomaly detection~\cite{alkhatib2022canbert}. CANalyst uses a language model after a detector has already selected an alert. This allows direct comparison with a deterministic explainer on the same inputs.
+
+\textbf{Learned intrusion detectors.}
+Kang and Kang train a deep neural network, pre-trained as a deep belief network, on labeled packets and classify each packet's payload bits as normal or attack~\cite{kang2016dnn}. GIDS converts groups of 64 CAN IDs into images and trains GAN discriminators, one of them on normal traffic only, to flag abnormal groups~\cite{seo2018gids}. Table~\ref{tab:related} places these detectors, CIDS, and CAN-BERT beside CANalyst. Each learned detector returns a score or a normal/attack decision, and none names the attack or gives the analyst measurements that support its decision. Their reported results also use different data, splits, and scoring units: single packets, ID groups, or ID sequences, often with random or unstated splits. Our window-level scores on held-out time slices are therefore not directly comparable. On Car-Hacking, a two-rule baseline already reaches 0.996 window F1 (Table~\ref{tab:baselines}), so the detection task there leaves little room to separate methods. CANalyst's contribution is the step after detection: an attack label with claims that cite packet measurements, scored against a rule baseline on identical inputs.
+
+\begin{table*}[t]
+  \caption{CANalyst compared with CAN intrusion detectors. Reported results are copied from each paper and use different datasets, splits, and scoring units, so they are not directly comparable with each other or with our window-level results.}
+  \label{tab:related}
+  \footnotesize
+  \centering
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}*{7}{>{\raggedright\arraybackslash}p{2.25cm}}@{}}
+  \toprule
+  System & Model & Trained on & Unit scored & Output & Data & Reported detection \\
+  \midrule
+  Kang and Kang~\cite{kang2016dnn} & DNN with DBN pre-training & Labeled normal and attack packets & One packet (payload bits) & Normal or attack & Simulated traffic (OCTANE), 3 IDs & 97.8\% accuracy; 1.6\% FP, 2.8\% FN \\
+  CIDS~\cite{cho2016cids} & Clock-skew fingerprints & Normal traffic & Message timing per ID & Anomaly and suspected sender & Real vehicles & Not compared \\
+  GIDS~\cite{seo2018gids} & GAN discriminators & Normal traffic (second discriminator) & Image of 64 IDs & Normal or abnormal & HCRL Sonata: DoS, fuzzy, RPM, gear & 96.5--99.6\% detection rate, 96.2--98.0\% accuracy \\
+  Song et al.~\cite{song2020carhacking} & Deep CNN (Inception-ResNet) & Real-vehicle traffic & Raw traffic, no hand-built features & Malicious or normal & Real-vehicle captures & Lower FN and error rates than classical ML \\
+  CAN-BERT~\cite{alkhatib2022canbert} & BERT, masked ID prediction & Normal traffic & Sequence of 16--256 IDs & Normal or abnormal & Car Hacking Challenge 2020: 3 cars & F1 0.81--0.99 \\
+  \midrule
+  \textbf{CANalyst} & Rule detector, then rule or LLM explainer & Normal reference (detector); explainer not trained & 0.5\,s windows merged into alerts & \textbf{Attack type and claims citing measurements} & HCRL, ROAD, CTT (4 cars), TUE (2 cars) & Window F1 0.990 (HCRL), 0.645 (ROAD); labels in Sec.~5 \\
+  \bottomrule
+  \end{tabular}
+\end{table*}
 
 \textbf{Traffic interpretation.}
 READ analyzes bit changes to infer boundaries between signals in raw CAN payloads~\cite{marchetti2019read}. We borrow bit-change summaries as measurements the analyst can inspect. CANvas maps communication relationships between ECUs and message IDs~\cite{kulandaivel2019canvas}. A vehicle-specific map could aid interpretation, but our benchmark packets omit dataset identity and do not assume a verified ECU-to-ID map.
@@ -393,7 +418,7 @@ The experiment archive under \path{backend/out/} contains the November detector 
 
 \section{Future Work}
 
-Future work should evaluate detector and explainer together on independently collected sessions. It should report how often an attack yields both a detected alert and a correct label. Better temporal or cross-ID features could help detect changes that preserve the normal message rate. Replay classification requires packet evidence that can distinguish prior matching sequences from plausible repetition. A follow-up review should use an adjudicator outside the author team, sample additional cases across vehicles, and measure whether evidence links improve analyst decisions. These are separate tests of coverage, attribution, and usefulness.
+Future work should evaluate detector and explainer together on independently collected sessions. It should report how often an attack yields both a detected alert and a correct label. Better temporal or cross-ID features could help detect changes that preserve the normal message rate. Re-running the learned detectors in Table~\ref{tab:related} under our reference, tuning, and evaluation splits would allow a direct detection comparison. Replay classification requires packet evidence that can distinguish prior matching sequences from plausible repetition. A follow-up review should use an adjudicator outside the author team, sample additional cases across vehicles, and measure whether evidence links improve analyst decisions. These are separate tests of coverage, attribution, and usefulness.
 
 \section{Conclusion}
 
